@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Брызговики — подсчёт по 4 кабинетам</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --border: #e2e5ea;
+    --text: #1c2027;
+    --muted: #6b7280;
+    --accent: #2563eb;
+    --accent-light: #eaf1ff;
+    --green: #16a34a;
+    --green-light: #eafaf0;
+    --amber: #b45309;
+    --amber-light: #fff6e8;
+    --danger: #dc2626;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    margin: 0;
+    padding: 24px;
+  }
+  h1 {
+    font-size: 22px;
+    margin: 0 0 4px 0;
+  }
+  .subtitle {
+    color: var(--muted);
+    font-size: 14px;
+    margin-bottom: 24px;
+  }
+  .toolbar {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+  }
+  button {
+    font: inherit;
+    cursor: pointer;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    padding: 8px 14px;
+    font-size: 13px;
+    color: var(--text);
+  }
+  button:hover { background: #f0f1f3; }
+  button.primary {
+    background: var(--accent);
+    color: white;
+    border-color: var(--accent);
+  }
+  button.primary:hover { background: #1d4ed8; }
+  button.danger {
+    color: var(--danger);
+    border-color: #fca5a5;
+  }
+  button.danger:hover { background: #fee2e2; }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px;
+  }
+  .card h2 {
+    font-size: 15px;
+    margin: 0 0 12px 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .badge {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--accent-light);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .drop {
+    border: 2px dashed var(--border);
+    border-radius: 10px;
+    padding: 18px 10px;
+    text-align: center;
+    font-size: 13px;
+    color: var(--muted);
+    cursor: pointer;
+    transition: 0.15s;
+    position: relative;
+  }
+  .drop:hover, .drop.dragover {
+    border-color: var(--accent);
+    background: var(--accent-light);
+    color: var(--accent);
+  }
+  .drop input { display: none; }
+  .filename {
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--text);
+    word-break: break-all;
+  }
+  .stats {
+    margin-top: 14px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .stat {
+    border-radius: 10px;
+    padding: 10px 12px;
+    text-align: center;
+  }
+  .stat.two { background: var(--accent-light); }
+  .stat.four { background: var(--amber-light); }
+  .stat .num {
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1.1;
+  }
+  .stat.two .num { color: var(--accent); }
+  .stat.four .num { color: var(--amber); }
+  .stat .lbl {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+  .meta {
+    margin-top: 10px;
+    font-size: 11.5px;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+  .empty-state { color: var(--muted); font-size: 12px; }
+
+  table.summary {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--card);
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  table.summary th, table.summary td {
+    padding: 10px 14px;
+    text-align: right;
+    border-bottom: 1px solid var(--border);
+    font-size: 13.5px;
+  }
+  table.summary th:first-child, table.summary td:first-child {
+    text-align: left;
+  }
+  table.summary thead th {
+    background: #fafbfc;
+    color: var(--muted);
+    font-weight: 600;
+    font-size: 12px;
+  }
+  table.summary tbody tr:last-child td { border-bottom: none; }
+  table.summary tfoot td {
+    font-weight: 700;
+    background: #fafbfc;
+    border-top: 2px solid var(--border);
+  }
+  .section-title {
+    font-size: 15px;
+    font-weight: 600;
+    margin: 28px 0 10px 0;
+  }
+  details.debug {
+    margin-top: 26px;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  details.debug summary { cursor: pointer; }
+  .rowlist {
+    max-height: 260px;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-top: 8px;
+    background: #fcfcfd;
+  }
+  .rowlist table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+  .rowlist th, .rowlist td { padding: 4px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+  .rowlist td.n { text-align: right; }
+  .warn {
+    background: var(--amber-light);
+    border: 1px solid #f5d9a8;
+    color: var(--amber);
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 12.5px;
+    margin-bottom: 16px;
+    display: none;
+  }
+
+  table.history {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--card);
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    font-size: 13px;
+  }
+  table.history th, table.history td {
+    padding: 8px 10px;
+    text-align: right;
+    border-bottom: 1px solid var(--border);
+    border-right: 1px solid #f0f1f3;
+    white-space: nowrap;
+  }
+  table.history th:first-child, table.history td:first-child {
+    text-align: left;
+    position: sticky;
+    left: 0;
+    background: inherit;
+  }
+  table.history thead th {
+    background: #fafbfc;
+    color: var(--muted);
+    font-weight: 600;
+    font-size: 12px;
+  }
+  table.history tbody tr.group-total td {
+    font-weight: 700;
+    background: #fafbfc;
+  }
+  table.history tbody tr.group-total.four td { background: var(--amber-light); }
+  table.history td.editable {
+    cursor: text;
+  }
+  table.history td.editable:hover {
+    background: var(--accent-light);
+    outline: 1px solid var(--accent);
+    outline-offset: -1px;
+  }
+  table.history td.editable:focus {
+    background: white;
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .history-wrap {
+    overflow-x: auto;
+    border-radius: 12px;
+  }
+  .history-toolbar {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+</style>
+</head>
+<body>
+
+<h1>Брызговики — подсчёт заказов</h1>
+<div class="subtitle">Артикул продавца начинается на «7» · разбивка на комплекты 2&nbsp;шт / 4&nbsp;шт по названию товара · 4 кабинета</div>
+
+<div id="parseWarning" class="warn"></div>
+
+<div class="toolbar">
+  <button class="primary" id="exportBtn">Сохранить в файл (backup)</button>
+  <button id="importBtn">Загрузить backup</button>
+  <button class="danger" id="clearAllBtn">Очистить всё</button>
+  <input type="file" id="importFile" accept="application/json" style="display:none">
+</div>
+
+<div class="grid" id="cardsGrid"></div>
+
+<div class="section-title">Итоговая сводка</div>
+<table class="summary" id="summaryTable">
+  <thead>
+    <tr>
+      <th>Кабинет</th>
+      <th>2 шт (заказов)</th>
+      <th>4 шт (заказов)</th>
+      <th>Итого брызговиков</th>
+    </tr>
+  </thead>
+  <tbody id="summaryBody"></tbody>
+  <tfoot>
+    <tr>
+      <td>Итого</td>
+      <td id="totalTwo">0</td>
+      <td id="totalFour">0</td>
+      <td id="totalAll">0</td>
+    </tr>
+  </tfoot>
+</table>
+
+<div class="section-title">История с начала года (помесячно)</div>
+<div class="history-toolbar">
+  <button class="primary" id="writeCurrentBtn">Записать текущие данные в историю</button>
+  <button id="addMonthBtn">+ Добавить месяц</button>
+</div>
+<div class="history-wrap">
+  <table class="history" id="historyTable">
+    <thead><tr id="historyHeadRow"></tr></thead>
+    <tbody id="historyBody"></tbody>
+  </table>
+</div>
+<div class="meta" style="margin-top:8px">Ячейки можно редактировать вручную (клик → ввести число). Итоговые строки считаются автоматически.</div>
+
+<script>
+const ACCOUNTS = [
+  { id: 'ozon_anya',  label: 'Ozon ИП Аня' },
+  { id: 'wb_anya',    label: 'ВБ ИП Аня' },
+  { id: 'ozon_tolya', label: 'Ozon ИП Толя' },
+  { id: 'wb_tolya',   label: 'ВБ ИП Толя' },
+];
+
+const STORAGE_KEY = 'brizgoviki_dashboard_v1';
+
+// Regex for "4 шт" in its various spellings: "4 шт", "4шт", "4 шт.", with optional non-breaking space
+const FOUR_PCS_RE = /4\s*шт/i;
+
+// History rows (fixed series) — order matches the source table
+const HISTORY_ROWS = [
+  { id: 'anya_wb_2',   label: 'ИП Аня ВБ 2 шт' },
+  { id: 'anya_wb_4',   label: 'ИП Аня ВБ 4 шт' },
+  { id: 'anya_ozon_2', label: 'ИП Аня Озон 2 шт' },
+  { id: 'anya_ozon_4', label: 'ИП Аня Озон 4 шт' },
+  { id: 'tolya_wb_2',   label: 'ИП Толя ВБ 2 шт' },
+  { id: 'tolya_wb_4',   label: 'ИП Толя ВБ 4 шт' },
+  { id: 'tolya_ozon_2', label: 'ИП Толя Озон 2 шт' },
+  { id: 'tolya_ozon_4', label: 'ИП Толя Озон 4 шт' },
+];
+const TWO_ROW_IDS = HISTORY_ROWS.filter(r => r.id.endsWith('_2')).map(r => r.id);
+const FOUR_ROW_IDS = HISTORY_ROWS.filter(r => r.id.endsWith('_4')).map(r => r.id);
+
+// Baked-in initial history, from the user's own monthly spreadsheet (2_и_4_шт.xls)
+const MONTH_NAMES_RU = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+
+const INITIAL_HISTORY = {
+  months: ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август 1-13'],
+  monthKeys: ['2026-01','2026-02','2026-03','2026-04','2026-05','2026-06','2026-07','2026-08'],
+  data: {
+    anya_wb_2:    [822, 753, 746, 587, 409, 381, 291, 72],
+    anya_wb_4:    [225, 214, 152, 133, 139, 133, 149, 59],
+    anya_ozon_2:  [1274, 1156, 2584, 2033, 1807, 1311, 1310, 472],
+    anya_ozon_4:  [351, 388, 782, 701, 598, 531, 523, 183],
+    tolya_wb_2:   [1, 36, 41, 131, 102, 121, 70, 19],
+    tolya_wb_4:   [0, 3, 13, 34, 20, 29, 12, 4],
+    tolya_ozon_2: [32, 15, 38, 59, 31, 19, 10, 14],
+    tolya_ozon_4: [0, 4, 11, 15, 4, 3, 9, 5],
+  }
+};
+
+// Maps upload-card account ids to the pair of history row ids (2 шт / 4 шт)
+const ACCOUNT_TO_HISTORY_ROWS = {
+  ozon_anya:  ['anya_ozon_2', 'anya_ozon_4'],
+  wb_anya:    ['anya_wb_2', 'anya_wb_4'],
+  ozon_tolya: ['tolya_ozon_2', 'tolya_ozon_4'],
+  wb_tolya:   ['tolya_wb_2', 'tolya_wb_4'],
+};
+
+let state = loadState();
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (!parsed.history) parsed.history = JSON.parse(JSON.stringify(INITIAL_HISTORY));
+      if (!parsed.history.monthKeys) {
+        // migrate old saves that predate monthKeys: assume sequential months starting Jan of current year
+        parsed.history.monthKeys = parsed.history.months.map((_, i) => `2026-${String(i + 1).padStart(2, '0')}`);
+      }
+      ACCOUNTS.forEach(a => { if (!(a.id in parsed)) parsed[a.id] = null; });
+      return parsed;
+    }
+  } catch (e) {}
+  const s = {};
+  ACCOUNTS.forEach(a => s[a.id] = null);
+  s.history = JSON.parse(JSON.stringify(INITIAL_HISTORY));
+  return s;
+}
+
+function saveState() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch (e) {
+    console.error('Не удалось сохранить в localStorage', e);
+  }
+}
+
+function showWarning(msg) {
+  const el = document.getElementById('parseWarning');
+  if (!msg) { el.style.display = 'none'; el.textContent = ''; return; }
+  el.style.display = 'block';
+  el.textContent = msg;
+}
+
+// --- Column detection helpers ---
+
+function norm(s) {
+  return (s === undefined || s === null) ? '' : String(s).trim().toLowerCase();
+}
+
+function findHeaderRow(matrix) {
+  // scan first 15 rows for one that has a cell matching "артикул"
+  for (let i = 0; i < Math.min(matrix.length, 15); i++) {
+    const row = matrix[i] || [];
+    const hasArtikul = row.some(c => norm(c).includes('артикул'));
+    const hasProdano = row.some(c => norm(c).includes('продано') || norm(c).includes('количество') || norm(c).includes('заказан'));
+    if (hasArtikul && hasProdano) return i;
+  }
+  // fallback: just look for "артикул"
+  for (let i = 0; i < Math.min(matrix.length, 15); i++) {
+    const row = matrix[i] || [];
+    if (row.some(c => norm(c).includes('артикул'))) return i;
+  }
+  return -1;
+}
+
+function findColumns(headerRow) {
+  const cells = headerRow.map(norm);
+  let articleCol = -1, nameCol = -1, soldCol = -1;
+
+  // article: prefer "артикул продавца" / "артикул поставщика", else plain "артикул"
+  cells.forEach((c, i) => {
+    if (c.includes('артикул') && (c.includes('продав') || c.includes('поставщ'))) articleCol = i;
+  });
+  if (articleCol === -1) {
+    cells.forEach((c, i) => { if (c.includes('артикул') && articleCol === -1) articleCol = i; });
+  }
+
+  // name column
+  cells.forEach((c, i) => {
+    if (nameCol === -1 && (c.includes('товар') || c.includes('наименован') || c.includes('предмет'))) nameCol = i;
+  });
+
+  // sold quantity column — prefer exact "продано", avoid "возвращено"/"возврат"
+  cells.forEach((c, i) => {
+    if (c === 'продано') soldCol = i;
+  });
+  if (soldCol === -1) {
+    cells.forEach((c, i) => {
+      if (soldCol === -1 && c.includes('продано')) soldCol = i;
+    });
+  }
+  if (soldCol === -1) {
+    cells.forEach((c, i) => {
+      if (soldCol === -1 && (c.includes('количество') || c.includes('заказан')) && !c.includes('возврат')) soldCol = i;
+    });
+  }
+
+  return { articleCol, nameCol, soldCol };
+}
+
+function parseSheetMatrix(matrix) {
+  const headerIdx = findHeaderRow(matrix);
+  if (headerIdx === -1) {
+    throw new Error('Не удалось найти заголовок таблицы (столбцы «Артикул» и «Продано») в файле.');
+  }
+  const headerRow = matrix[headerIdx];
+  const { articleCol, nameCol, soldCol } = findColumns(headerRow);
+  if (articleCol === -1 || soldCol === -1) {
+    throw new Error('Не удалось определить нужные столбцы (артикул продавца / продано) в файле.');
+  }
+
+  let sum2 = 0, sum4 = 0, rows2 = 0, rows4 = 0;
+  const matched = [];
+
+  for (let i = headerIdx + 1; i < matrix.length; i++) {
+    const row = matrix[i];
+    if (!row) continue;
+    const artRaw = row[articleCol];
+    if (artRaw === undefined || artRaw === null || String(artRaw).trim() === '') continue;
+    const art = String(artRaw).trim();
+    if (!art.startsWith('7')) continue;
+
+    const name = nameCol !== -1 ? String(row[nameCol] || '') : '';
+    let sold = row[soldCol];
+    sold = typeof sold === 'number' ? sold : parseFloat(String(sold).replace(',', '.').replace(/[^\d.\-]/g, ''));
+    if (isNaN(sold)) sold = 0;
+
+    const is4 = FOUR_PCS_RE.test(name);
+    if (is4) { sum4 += sold; rows4++; }
+    else { sum2 += sold; rows2++; }
+
+    matched.push({ art, name, sold, bucket: is4 ? 4 : 2 });
+  }
+
+  return { sum2, sum4, rows2, rows4, matched, totalSkus: matched.length };
+}
+
+function readFileAsMatrix(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const data = new Uint8Array(e.target.result);
+        const wb = XLSX.read(data, { type: 'array', cellDates: false });
+        const sheetName = wb.SheetNames[0];
+        const ws = wb.Sheets[sheetName];
+        const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+        resolve(matrix);
+      } catch (err) {
+        reject(err);
+      }
+    };
+    reader.onerror = () => reject(new Error('Ошибка чтения файла'));
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+async function handleFile(accountId, file) {
+  showWarning('');
+  try {
+    const matrix = await readFileAsMatrix(file);
+    const result = parseSheetMatrix(matrix);
+    state[accountId] = {
+      fileName: file.name,
+      uploadedAt: new Date().toISOString(),
+      sum2: result.sum2,
+      sum4: result.sum4,
+      rows2: result.rows2,
+      rows4: result.rows4,
+      totalSkus: result.totalSkus,
+      matched: result.matched,
+    };
+    saveState();
+    render();
+  } catch (err) {
+    showWarning('Ошибка при разборе файла «' + file.name + '»: ' + err.message);
+  }
+}
+
+function clearAccount(accountId) {
+  state[accountId] = null;
+  saveState();
+  render();
+}
+
+function buildCard(account) {
+  const data = state[account.id];
+  const card = document.createElement('div');
+  card.className = 'card';
+
+  const badgeHtml = data ? `<span class="badge">загружено</span>` : '';
+  card.innerHTML = `
+    <h2>${account.label} ${badgeHtml}</h2>
+    <label class="drop" data-account="${account.id}">
+      Перетащите файл сюда или нажмите, чтобы выбрать<br>(.xlsx / .xls / .csv)
+      <input type="file" accept=".xlsx,.xls,.csv" data-account="${account.id}">
+      ${data ? `<div class="filename">📄 ${data.fileName}</div>` : ''}
+    </label>
+    ${data ? `
+      <div class="stats">
+        <div class="stat two"><div class="num">${data.sum2}</div><div class="lbl">2 шт (SKU: ${data.rows2})</div></div>
+        <div class="stat four"><div class="num">${data.sum4}</div><div class="lbl">4 шт (SKU: ${data.rows4})</div></div>
+      </div>
+      <div class="meta">
+        Всего товарных позиций (арт. с «7»): ${data.totalSkus}<br>
+        Загружено: ${new Date(data.uploadedAt).toLocaleString('ru-RU')}
+      </div>
+      <button class="danger" style="margin-top:10px;width:100%" data-clear="${account.id}">Удалить файл</button>
+    ` : `<div class="empty-state" style="margin-top:10px">Файл ещё не загружен</div>`}
+  `;
+  return card;
+}
+
+function render() {
+  const grid = document.getElementById('cardsGrid');
+  grid.innerHTML = '';
+  ACCOUNTS.forEach(a => grid.appendChild(buildCard(a)));
+
+  // wire up upload handlers
+  grid.querySelectorAll('input[type=file][data-account]').forEach(input => {
+    input.addEventListener('change', (e) => {
+      const accId = e.target.getAttribute('data-account');
+      const f = e.target.files[0];
+      if (f) handleFile(accId, f);
+    });
+  });
+  grid.querySelectorAll('.drop').forEach(drop => {
+    drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('dragover'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('dragover'));
+    drop.addEventListener('drop', (e) => {
+      e.preventDefault();
+      drop.classList.remove('dragover');
+      const accId = drop.getAttribute('data-account');
+      const f = e.dataTransfer.files[0];
+      if (f) handleFile(accId, f);
+    });
+  });
+  grid.querySelectorAll('button[data-clear]').forEach(btn => {
+    btn.addEventListener('click', () => clearAccount(btn.getAttribute('data-clear')));
+  });
+
+  // summary table
+  const body = document.getElementById('summaryBody');
+  body.innerHTML = '';
+  let totalTwo = 0, totalFour = 0;
+  ACCOUNTS.forEach(a => {
+    const d = state[a.id];
+    const two = d ? d.sum2 : 0;
+    const four = d ? d.sum4 : 0;
+    totalTwo += two;
+    totalFour += four;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${a.label}</td><td>${d ? two : '—'}</td><td>${d ? four : '—'}</td><td>${d ? two + four : '—'}</td>`;
+    body.appendChild(tr);
+  });
+  document.getElementById('totalTwo').textContent = totalTwo;
+  document.getElementById('totalFour').textContent = totalFour;
+  document.getElementById('totalAll').textContent = totalTwo + totalFour;
+
+  renderHistory();
+}
+
+// --- Monthly history table ---
+
+function currentMonthKey() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function monthKeyToName(key) {
+  const m = Number(key.split('-')[1]);
+  return MONTH_NAMES_RU[m - 1] || key;
+}
+
+function labelForColumn(key) {
+  const name = monthKeyToName(key);
+  if (key === currentMonthKey()) {
+    return `${name} 1-${new Date().getDate()}`;
+  }
+  return name;
+}
+
+// Ensures a column for the current calendar month exists; adds one automatically
+// (with zeroed values) the first time the dashboard is opened in a new month.
+function ensureCurrentMonthColumn() {
+  const key = currentMonthKey();
+  if (!state.history.monthKeys.includes(key)) {
+    state.history.monthKeys.push(key);
+    state.history.months.push(labelForColumn(key));
+    HISTORY_ROWS.forEach(row => state.history.data[row.id].push(0));
+    saveState();
+  }
+}
+
+function historyColTotal(monthIdx, rowIds) {
+  return rowIds.reduce((sum, id) => sum + (Number(state.history.data[id][monthIdx]) || 0), 0);
+}
+
+function renderHistory() {
+  ensureCurrentMonthColumn();
+
+  const headRow = document.getElementById('historyHeadRow');
+  const body = document.getElementById('historyBody');
+  const keys = state.history.monthKeys;
+
+  // Keep displayed/stored labels in sync for auto (calendar-keyed) columns; columns
+  // added manually via "+ Добавить месяц" have no reliable key and keep their typed label.
+  const months = keys.map((key, i) => {
+    if (/^\d{4}-\d{2}$/.test(key)) {
+      const label = labelForColumn(key);
+      state.history.months[i] = label;
+      return label;
+    }
+    return state.history.months[i];
+  });
+
+  headRow.innerHTML = '<th>Показатель</th>' + months.map(m => `<th>${m}</th>`).join('') + '<th>Итого</th>';
+
+  body.innerHTML = '';
+
+  HISTORY_ROWS.forEach(row => {
+    const values = state.history.data[row.id] || months.map(() => 0);
+    const tr = document.createElement('tr');
+    const rowTotal = values.reduce((a, b) => a + (Number(b) || 0), 0);
+    tr.innerHTML = `<td>${row.label}</td>` +
+      values.map((v, i) => `<td class="editable" contenteditable="true" data-row="${row.id}" data-month="${i}">${v}</td>`).join('') +
+      `<td>${rowTotal}</td>`;
+    body.appendChild(tr);
+  });
+
+  // totals rows
+  const tr2 = document.createElement('tr');
+  tr2.className = 'group-total two';
+  const twoTotals = months.map((m, i) => historyColTotal(i, TWO_ROW_IDS));
+  tr2.innerHTML = `<td>Итого 2 шт</td>` + twoTotals.map(v => `<td>${v}</td>`).join('') + `<td>${twoTotals.reduce((a,b)=>a+b,0)}</td>`;
+  body.appendChild(tr2);
+
+  const tr4 = document.createElement('tr');
+  tr4.className = 'group-total four';
+  const fourTotals = months.map((m, i) => historyColTotal(i, FOUR_ROW_IDS));
+  tr4.innerHTML = `<td>Итого 4 шт</td>` + fourTotals.map(v => `<td>${v}</td>`).join('') + `<td>${fourTotals.reduce((a,b)=>a+b,0)}</td>`;
+  body.appendChild(tr4);
+
+  body.querySelectorAll('td.editable').forEach(cell => {
+    cell.addEventListener('blur', () => {
+      const rowId = cell.getAttribute('data-row');
+      const monthIdx = Number(cell.getAttribute('data-month'));
+      let val = parseFloat(String(cell.textContent).replace(',', '.').replace(/[^\d.\-]/g, ''));
+      if (isNaN(val)) val = 0;
+      state.history.data[rowId][monthIdx] = val;
+      saveState();
+      renderHistory();
+    });
+    cell.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); cell.blur(); }
+    });
+  });
+}
+
+document.getElementById('addMonthBtn').addEventListener('click', () => {
+  const label = prompt('Название нового месяца/периода (например «Сентябрь»):');
+  if (!label) return;
+  state.history.months.push(label);
+  state.history.monthKeys.push(null); // manual/freeform column — not tied to a calendar month
+  HISTORY_ROWS.forEach(row => state.history.data[row.id].push(0));
+  saveState();
+  renderHistory();
+});
+
+document.getElementById('writeCurrentBtn').addEventListener('click', () => {
+  ensureCurrentMonthColumn();
+  const key = currentMonthKey();
+  const idx = state.history.monthKeys.indexOf(key);
+  const missing = [];
+  ACCOUNTS.forEach(a => {
+    const d = state[a.id];
+    const [id2, id4] = ACCOUNT_TO_HISTORY_ROWS[a.id];
+    if (d) {
+      state.history.data[id2][idx] = d.sum2;
+      state.history.data[id4][idx] = d.sum4;
+    } else {
+      missing.push(a.label);
+    }
+  });
+  saveState();
+  renderHistory();
+  if (missing.length) {
+    showWarning('В историю записаны данные только по загруженным кабинетам. Не загружен файл: ' + missing.join(', ') + '.');
+  } else {
+    showWarning('');
+  }
+});
+
+// --- Backup export / import ---
+
+document.getElementById('exportBtn').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const stamp = new Date().toISOString().slice(0, 10);
+  a.href = url;
+  a.download = `brizgoviki-backup-${stamp}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+document.getElementById('importBtn').addEventListener('click', () => {
+  document.getElementById('importFile').click();
+});
+
+document.getElementById('importFile').addEventListener('change', (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    try {
+      const parsed = JSON.parse(ev.target.result);
+      state = parsed;
+      saveState();
+      render();
+    } catch (err) {
+      showWarning('Не удалось прочитать backup-файл: ' + err.message);
+    }
+  };
+  reader.readAsText(f);
+  e.target.value = '';
+});
+
+document.getElementById('clearAllBtn').addEventListener('click', () => {
+  if (!confirm('Очистить данные по всем 4 кабинетам?')) return;
+  ACCOUNTS.forEach(a => state[a.id] = null);
+  saveState();
+  render();
+});
+
+render();
+</script>
+</body>
+</html>
